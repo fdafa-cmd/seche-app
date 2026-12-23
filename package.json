@@ -1,0 +1,7 @@
+﻿{
+  "name": "seche-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "设色 · 个人版",
+  "engines": { "node": ">=18" }
+}

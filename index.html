@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#A53622">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="设色">
+<title>设色 · 说一句感觉，配一套颜色</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">
+    <h1>设色</h1>
+    <p class="tagline">说一句感觉，配一套颜色</p>
+  </div>
+  <button id="btnSettings" class="ghost small" type="button">设置</button>
+</header>
+
+<main id="main">
+
+  <!-- ============ 配色 ============ -->
+  <section id="view-home" class="view active">
+    <div class="panel">
+      <label class="lbl" for="mood">你现在想要什么感觉？</label>
+      <textarea id="mood" rows="2" placeholder="例：秋天、旧绸子、安静一点"></textarea>
+      <div class="rule"></div>
+      <div class="chips" id="chips"></div>
+      <div class="row">
+        <div class="seg" id="useSeg" role="group" aria-label="用途">
+          <button type="button" data-use="刺绣" class="on">刺绣</button>
+          <button type="button" data-use="汉服">汉服</button>
+          <button type="button" data-use="文创">文创</button>
+        </div>
+        <button id="btnGen" class="primary" type="button">配一套</button>
+      </div>
+      <p class="hint">不用写颜色，写感觉就行。生成三套方案；每套都有色名、出处、比例和一句能直接用的话。</p>
+    </div>
+
+    <div class="bar" id="resultsBar" hidden>
+      <span id="resultsMeta"></span>
+      <span class="bar-btns">
+        <button id="btnCompare" class="ghost small" type="button">对比</button>
+        <button id="btnMore" class="ghost small" type="button">换一组</button>
+      </span>
+    </div>
+    <div id="results" class="results"></div>
+    <p class="foot">配色仅供参考，色值为近似值。历史出处请以原书为准。</p>
+  </section>
+
+  <!-- ============ 取色 ============ -->
+  <section id="view-pick" class="view">
+    <h2 class="view-title">取色</h2>
+    <p class="view-sub">拍一张或上传一张照片，点一下，看它最接近哪个传统色。</p>
+    <div class="panel">
+      <div class="row wrap">
+        <label class="file-btn primary small">拍一张 / 选一张
+          <input type="file" id="pickFile" accept="image/*" capture="environment" hidden>
+        </label>
+        <label class="file-btn ghost small">拍白纸校准
+          <input type="file" id="wbFile" accept="image/*" capture="environment" hidden>
+        </label>
+        <button id="wbReset" class="ghost small" type="button">取消校正</button>
+      </div>
+      <p class="hint" id="wbStatus">未校正 · 先拍白纸，颜色会更准。</p>
+      <div class="canvas-box" id="pickWrap" hidden>
+        <canvas id="pickCanvas"></canvas>
+      </div>
+      <p class="hint" id="pickHint">选图后，点画面上的任意一点取色。</p>
+      <div class="row wrap">
+        <button id="btnAutoColors" class="ghost small" type="button">自动取主色</button>
+        <button id="btnPickCopy" class="ghost small" type="button">复制这个色号</button>
+      </div>
+      <div id="pickResult" class="pick-result"></div>
+    </div>
+  </section>
+
+  <!-- ============ 预览 ============ -->
+  <section id="view-preview" class="view">
+    <h2 class="view-title">颜色预览</h2>
+    <p class="view-sub">把一套配色放到自己的东西上，先看看效果。</p>
+    <div class="panel">
+      <label class="lbl" for="pvScheme">用哪一套配色？</label>
+      <select id="pvScheme" class="select"></select>
+      <p class="hint" id="pvHint">还没有方案？先回“配色”生成一套，或去“我的”里选已收藏的。</p>
+
+      <div class="row wrap" style="margin-top:12px">
+        <label class="file-btn primary small">上传物品照片
+          <input type="file" id="pvFile" accept="image/*" capture="environment" hidden>
+        </label>
+        <span class="hint" id="pvFileInfo"></span>
+      </div>
+
+      <div class="seg pv-tabs" id="pvTabs">
+        <button type="button" data-tab="recolor" class="on">换色预览</button>
+        <button type="button" data-tab="template">模板试色</button>
+        <button type="button" data-tab="ai">AI 生成</button>
+      </div>
+
+      <div id="pvRecolor" class="pv-pane">
+        <div class="chips" id="pvColors"></div>
+        <label class="lbl" for="pvTol">取色范围：<span id="pvTolVal">25</span></label>
+        <input type="range" id="pvTol" min="0" max="100" value="25">
+        <div class="pv-grid">
+          <div>
+            <canvas id="pvSrc" class="pv-canvas"></canvas>
+            <p class="hint center">原图 · 点一下，选要换掉的颜色</p>
+          </div>
+          <div>
+            <canvas id="pvOut" class="pv-canvas"></canvas>
+            <p class="hint center">换色预览</p>
+          </div>
+        </div>
+        <p class="hint" id="pvSrcInfo"></p>
+        <div class="row wrap">
+          <button id="pvSaveRecolor" class="ghost small" type="button">保存换色图</button>
+        </div>
+      </div>
+
+      <div id="pvTemplate" class="pv-pane" hidden>
+        <div class="chips" id="pvTplBtns"></div>
+        <canvas id="pvTplCanvas" class="pv-canvas"></canvas>
+        <div class="row wrap">
+          <button id="pvSaveTpl" class="ghost small" type="button">保存试色图</button>
+        </div>
+      </div>
+
+      <div id="pvAI" class="pv-pane" hidden>
+        <label class="lbl" for="pvItemDesc">物品是什么？（可留空）</label>
+        <input id="pvItemDesc" class="input" placeholder="例：帆布袋 / 一件汉服上衣 / 茶杯">
+        <div class="row wrap" style="margin-top:10px">
+          <button id="pvGenAI" class="primary small" type="button">AI 生成预览图</button>
+        </div>
+        <p class="hint" id="pvAIStatus"></p>
+        <img id="pvAIImg" class="pv-ai-img" alt="AI 生成的颜色预览" hidden>
+        <button id="pvSaveAI" class="ghost small" type="button" hidden>保存这张图</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 色库 ============ -->
+  <section id="view-library" class="view">
+    <h2 class="view-title">色库</h2>
+    <p class="view-sub">八十多个传统色名，有出处、有近似色值。点开能看详情。</p>
+    <div class="panel">
+      <input id="libSearch" class="input" placeholder="搜色名、出处或用途，例如：藕荷 / 瓷 / 浅黄">
+      <div class="chips" id="libGroups" style="margin-top:10px"></div>
+      <div class="rule"></div>
+      <label class="lbl" for="libPhrase">说不清颜色？写一句感觉，让 AI 帮你找。</label>
+      <div class="row">
+        <input id="libPhrase" class="input" placeholder="例：旧宣纸那种带灰的黄">
+        <button id="btnLibAI" class="ghost small" type="button">AI 找色</button>
+      </div>
+      <div id="libAIResult" class="lib-ai-result"></div>
+    </div>
+    <p class="hint" id="libCount"></p>
+    <div id="libGrid" class="lib-grid"></div>
+  </section>
+
+  <!-- ============ 我的 ============ -->
+  <section id="view-mine" class="view">
+    <h2 class="view-title">我的</h2>
+    <p class="view-sub">收藏的配色、导入导出，都存在这台设备里。</p>
+    <div class="panel">
+      <div class="row wrap">
+        <button id="btnExport" class="ghost small" type="button">导出 JSON</button>
+        <label class="file-btn ghost small">导入 JSON
+          <input type="file" id="importFile" accept="application/json,.json" hidden>
+        </label>
+        <button id="btnClearSaved" class="ghost small" type="button">清空收藏</button>
+      </div>
+      <p class="hint">手机要长期保存，请把网页添加到主屏幕；清浏览器数据会一起清掉。</p>
+    </div>
+    <div id="savedList" class="results"></div>
+  </section>
+
+</main>
+
+<nav class="tabbar" id="tabbar" aria-label="主导航">
+  <button type="button" data-view="home" class="on">配色</button>
+  <button type="button" data-view="pick">取色</button>
+  <button type="button" data-view="preview">预览</button>
+  <button type="button" data-view="library">色库</button>
+  <button type="button" data-view="mine">我的</button>
+</nav>
+
+<!-- 通用弹窗 -->
+<dialog id="modal" class="modal">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3 id="modalTitle"></h3>
+      <button id="modalClose" class="ghost small" type="button">关闭</button>
+    </div>
+    <div id="modalBody" class="sheet-body"></div>
+    <div id="modalFoot" class="sheet-foot"></div>
+  </div>
+</dialog>
+
+<!-- 设置 -->
+<dialog id="settingsDlg" class="modal">
+  <div class="sheet">
+    <div class="sheet-head">
+      <h3>设置</h3>
+      <button id="btnCloseSettings" class="ghost small" type="button">关闭</button>
+    </div>
+    <div class="sheet-body">
+      <p class="hint">Key 只存在你自己这台设备的浏览器里（直连模式），不会上传到别处。要更稳妥，可在下面填“服务端代理”，把 Key 放到服务器上。</p>
+
+      <h4>文本模型 <span class="tag">写解读、找色、写说明</span></h4>
+      <label class="lbl" for="setTextProvider">服务商</label>
+      <select id="setTextProvider" class="select">
+        <option value="deepseek">DeepSeek</option>
+        <option value="zhipu">智谱 GLM</option>
+        <option value="agnes">Agnes</option>
+        <option value="custom">自定义（OpenAI 兼容）</option>
+      </select>
+      <label class="lbl" for="setTextEndpoint">接口地址</label>
+      <input id="setTextEndpoint" class="input">
+      <label class="lbl" for="setTextModel">模型名</label>
+      <input id="setTextModel" class="input">
+      <label class="lbl" for="setTextKey">API Key</label>
+      <input id="setTextKey" class="input" type="password" autocomplete="off">
+
+      <h4>图像模型 <span class="tag">颜色预览 · 图生图</span></h4>
+      <label class="lbl" for="setImageProvider">服务商</label>
+      <select id="setImageProvider" class="select">
+        <option value="agnes">Agnes Image</option>
+        <option value="zhipu">智谱 CogView</option>
+        <option value="custom">自定义</option>
+      </select>
+      <label class="lbl" for="setImageEndpoint">接口地址</label>
+      <input id="setImageEndpoint" class="input">
+      <label class="lbl" for="setImageModel">模型名</label>
+      <input id="setImageModel" class="input">
+      <label class="lbl" for="setImageKey">API Key</label>
+      <input id="setImageKey" class="input" type="password" autocomplete="off">
+
+      <h4>服务端代理 <span class="tag">可选 · 推荐</span></h4>
+      <label class="lbl" for="setProxy">代理地址（部署到 Vercel 后填 https://你的域名）</label>
+      <input id="setProxy" class="input" placeholder="https://your-app.vercel.app">
+      <p class="hint">填了以后，文本和图像都走 <code>/api/chat</code>、<code>/api/image</code>；需要先在部署平台（Vercel）设置环境变量：文本 <code>DEEPSEEK_API_KEY</code>（或 ZHIPU_API_KEY / AGNES_API_KEY），图像 <code>AGNES_API_KEY</code>（或 ZHIPU_API_KEY）。</p>
+
+      <div class="row wrap" style="margin-top:12px">
+        <button id="btnTestText" class="ghost small" type="button">测试文本连接</button>
+        <span class="hint" id="setStatus"></span>
+      </div>
+      <div class="row wrap">
+        <button id="btnSaveSettings" class="primary small" type="button">保存</button>
+        <button id="btnResetSettings" class="ghost small" type="button">恢复默认</button>
+      </div>
+      <p class="hint">提醒：直连模式下手机浏览器可能因为跨域（CORS）被服务商拦住；遇到“Failed to fetch”，请改用服务端代理。</p>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast"></div>
+<script src="js/data.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

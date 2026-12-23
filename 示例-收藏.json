@@ -1,0 +1,8 @@
+﻿{
+  "app": "seche",
+  "version": 1,
+  "saved": [
+    { "id": "sample-1", "title": "秋香·旧绸", "colors": ["qiuxiang","chenxiang","chahe","su","zhusha"], "ratio": [0.4,0.25,0.15,0.15,0.05], "line": "秋香作主，沉香压边，茶褐托底，朱砂只点一线——旧绸子的暖。", "use": "刺绣" },
+    { "id": "sample-2", "title": "天青·雨后", "colors": ["tiqing","fenqing","yingqing","tianbai","zheshi"], "ratio": [0.35,0.25,0.15,0.2,0.05], "line": "天青为雨后的天，粉青是水汽，赭石作檐角。", "use": "汉服" }
+  ]
+}
