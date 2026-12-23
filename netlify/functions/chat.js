@@ -4,6 +4,7 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Content-Type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS'
 };
+const AGNES_BASE = (process.env.AGNES_API_BASE || 'https://api.agnes-ai.cn/v1').replace(/\/+$/, '');
 
 function resp(statusCode, data) {
   return {
@@ -15,7 +16,7 @@ function resp(statusCode, data) {
 
 function cfgOf(provider) {
   if (provider === 'agnes') return {
-    url: 'https://apihub.agnes-ai.com/v1/chat/completions',
+    url: AGNES_BASE + '/chat/completions',
     model: process.env.AGNES_CHAT_MODEL || 'agnes-3.0-flash',
     key: process.env.AGNES_API_KEY, envName: 'AGNES_API_KEY'
   };
@@ -60,7 +61,9 @@ exports.handler = async function (event) {
     let data;
     try { data = JSON.parse(text); } catch (e) { return resp(502, { error: '模型返回不是 JSON：' + text.slice(0, 200) }); }
     if (!res.ok) {
-      const msg = (data && data.error && (data.error.message || data.error.code)) || ('HTTP ' + res.status);
+      var msg = 'HTTP ' + res.status;
+      if (data && data.error) msg = typeof data.error === 'string' ? data.error : (data.error.message || data.error.code || msg);
+      else if (data && data.message) msg = data.message;
       return resp(res.status, { error: typeof msg === 'string' ? msg : JSON.stringify(msg) });
     }
     const out = getContent(data.choices && data.choices[0] && data.choices[0].message);

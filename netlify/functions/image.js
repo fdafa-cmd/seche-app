@@ -4,6 +4,7 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Content-Type',
   'Access-Control-Allow-Methods': 'POST, OPTIONS'
 };
+const AGNES_BASE = (process.env.AGNES_API_BASE || 'https://api.agnes-ai.cn/v1').replace(/\/+$/, '');
 
 function resp(statusCode, data) {
   return {
@@ -20,7 +21,7 @@ function cfgOf(provider) {
     key: process.env.ZHIPU_API_KEY, envName: 'ZHIPU_API_KEY'
   };
   return {
-    url: 'https://apihub.agnes-ai.com/v1/images/generations',
+    url: AGNES_BASE + '/images/generations',
     model: process.env.AGNES_IMAGE_MODEL || 'agnes-image-2.1-flash',
     key: process.env.AGNES_API_KEY, envName: 'AGNES_API_KEY'
   };
@@ -37,7 +38,11 @@ exports.handler = async function (event) {
     if (!cfg.key) return resp(500, { error: 'Netlify 环境变量缺少 ' + cfg.envName });
     const payload = { model: cfg.model, prompt: body.prompt };
     if (provider === 'agnes') {
-      if (Array.isArray(body.image) && body.image.length) payload.image = body.image;
+      payload.size = process.env.AGNES_IMAGE_SIZE || '1K';
+      payload.ratio = '1:1';
+      const extra = { response_format: 'url' };
+      if (Array.isArray(body.image) && body.image.length) extra.image = body.image;
+      payload.extra_body = extra;
     } else {
       payload.size = '1024x1024';
     }
@@ -50,7 +55,9 @@ exports.handler = async function (event) {
     let data;
     try { data = JSON.parse(text); } catch (e) { return resp(502, { error: '图像接口返回不是 JSON：' + text.slice(0, 200) }); }
     if (!res.ok) {
-      const msg = (data && data.error && (data.error.message || data.error.code)) || ('HTTP ' + res.status);
+      var msg = 'HTTP ' + res.status;
+      if (data && data.error) msg = typeof data.error === 'string' ? data.error : (data.error.message || data.error.code || msg);
+      else if (data && data.message) msg = data.message;
       return resp(res.status, { error: typeof msg === 'string' ? msg : JSON.stringify(msg) });
     }
     return resp(200, data);
