@@ -1,5 +1,5 @@
 /* 设色 · Service Worker：缓存外壳，离线可用（API 请求不缓存） */
-var CACHE = 'seche-v1';
+var CACHE = 'seche-v3';
 var ASSETS = [
   './',
   './index.html',

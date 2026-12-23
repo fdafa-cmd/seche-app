@@ -139,11 +139,11 @@
   var TEXT_PRESETS = {
     deepseek: { endpoint: 'https://api.deepseek.com/chat/completions', model: 'deepseek-chat' },
     zhipu: { endpoint: 'https://open.bigmodel.cn/api/paas/v4/chat/completions', model: 'glm-4-flash' },
-    agnes: { endpoint: 'https://apihub.agnes-ai.com/v1/chat/completions', model: 'agnes-3.0-flash' },
+    agnes: { endpoint: 'https://api.agnes-ai.cn/v1/chat/completions', model: 'agnes-3.0-flash' },
     custom: { endpoint: '', model: '' }
   };
   var IMAGE_PRESETS = {
-    agnes: { endpoint: 'https://apihub.agnes-ai.com/v1/images/generations', model: 'agnes-image-2.1-flash' },
+    agnes: { endpoint: 'https://api.agnes-ai.cn/v1/images/generations', model: 'agnes-image-2.1-flash' },
     zhipu: { endpoint: 'https://open.bigmodel.cn/api/paas/v4/images/generations', model: 'cogview-3-flash' },
     custom: { endpoint: '', model: '' }
   };
@@ -231,6 +231,14 @@
     if (a >= 0 && b > a) { try { return JSON.parse(text.slice(a, b + 1)); } catch (e3) {} }
     throw new Error('模型返回的不是合法 JSON');
   }
+  function apiError(data, status) {
+    if (data && data.error) {
+      if (typeof data.error === 'string') return data.error;
+      if (data.error.message || data.error.code) return data.error.message || data.error.code;
+    }
+    if (data && typeof data.message === 'string') return data.message;
+    return 'HTTP ' + status;
+  }
   function contentToText(content) {
     if (typeof content === 'string') return content;
     if (Array.isArray(content)) {
@@ -259,8 +267,7 @@
     var data;
     try { data = JSON.parse(text); } catch (e) { throw new Error('接口返回不是 JSON：' + text.slice(0, 120)); }
     if (!res.ok) {
-      var msg = (data && data.error && (data.error.message || data.error.code)) || ('HTTP ' + res.status);
-      throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
+      throw new Error(apiError(data, res.status));
     }
     if (typeof data.content === 'string') return data.content;
     var content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
@@ -374,8 +381,15 @@
       url = s.imageEndpoint;
       headers.Authorization = 'Bearer ' + s.imageKey;
       body = { model: s.imageModel, prompt: prompt };
-      if (s.imageProvider === 'zhipu') body.size = '1024x1024';
-      if (imageDataUri && s.imageProvider !== 'zhipu') body.image = [imageDataUri];
+      if (s.imageProvider === 'zhipu') {
+        body.size = '1024x1024';
+      } else if (s.imageProvider === 'agnes') {
+        body.size = '1K'; body.ratio = '1:1';
+        body.extra_body = { response_format: 'url' };
+        if (imageDataUri) body.extra_body.image = [imageDataUri];
+      } else if (imageDataUri) {
+        body.image = [imageDataUri];
+      }
     }
     var res;
     try { res = await fetch(url, { method: 'POST', headers: headers, body: JSON.stringify(body) }); }
@@ -384,8 +398,7 @@
     var data;
     try { data = JSON.parse(text); } catch (e2) { throw new Error('接口返回不是 JSON：' + text.slice(0, 120)); }
     if (!res.ok) {
-      var msg = (data && data.error && (data.error.message || data.error.code)) || ('HTTP ' + res.status);
-      throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
+      throw new Error(apiError(data, res.status));
     }
     return extractImage(data);
   }
@@ -897,10 +910,27 @@
     var base = pv.base;
     if (!base && !desc) { toast('先上传物品照片，或写一下物品是什么'); return; }
     var cs = pv.scheme.colors.map(function (id) { return CMAP[id]; });
-    var colorText = cs.map(function (c, i) { return (i === 0 ? '主色 ' : (i === cs.length - 1 ? '点缀 ' : '辅色 ')) + c.name + '（' + c.hex + '）'; }).join('、');
-    var prompt = (base ? '基于用户上传的物品照片，只把物品的颜色换成下面这套中国传统配色，保持物品的造型、材质、构图和光线基本不变：' : '生成一张展示下面这套中国传统配色的物品效果图：') +
-      colorText + '。' + (desc ? '物品是：' + desc + '。' : '') +
-      '整体颜色柔和、干净，不要添加任何文字、水印或边框。';
+    var r = normalizeRatio(pv.scheme);
+    var colorLines = cs.map(function (c, i) {
+      var role = i === 0 ? '主色' : (i === cs.length - 1 ? '点缀色' : '辅色');
+      return role + ' ' + c.name + ' ' + c.hex + '，面积约 ' + Math.round(r[i] * 100) + '%';
+    }).join('；');
+    var prompt;
+    if (base) {
+      prompt = '这是一次重新上色（recolor）的图片编辑任务，不是风格迁移。请以用户上传的物品照片为底图，把物品上已有的颜色明显、完整地替换成下面这套中国传统配色：\n' +
+        colorLines + '。\n' +
+        '颜色分配：主色铺在物品最大面积的部位；辅色用于次要结构（领口、袖口、包边、带子、盖子、瓶身等）；点缀色只用于小面积细节。\n' +
+        '要求：\n' +
+        '1. 物品原来的主体颜色不要保留，不能只做轻微调色，不能输出几乎和输入照片一样的图；\n' +
+        '2. 上色结果要和上面的色值接近，颜色分布清晰可见；\n' +
+        '3. 保持物品的形状、材质纹理、构图、相机角度和光线不变；\n' +
+        '4. 不要添加任何文字、水印或边框。' +
+        (desc ? '\n物品说明：' + desc + '。' : '');
+    } else {
+      prompt = '请生成一张展示下面这套中国传统配色的物品效果图：' + colorLines + '。\n' +
+        (desc ? '物品是：' + desc + '。\n' : '') +
+        '整体颜色干净、明亮，不要添加任何文字、水印或边框。';
+    }
     var uri = null;
     if (base) { try { uri = base.toDataURL('image/jpeg', 0.85); } catch (e) {} }
     var btn = $('#pvGenAI'), status = $('#pvAIStatus');
